@@ -87,11 +87,29 @@ Loro, and the cost did not grow (measured with Replicant's adapters).
 
 ### `loro-peer-probe`: some pairs of peer ids make a merge about 400 times slower
 
-Loro 1.17.1. A separate crate: [`tools/loro-peer-probe`](../loro-peer-probe/). Two
+Loro 1.17.1 (1.21.3 has a fix). A separate crate:
+[`tools/loro-peer-probe`](../loro-peer-probe/). Two
 documents each insert 10,000 characters at position 0 with no sync, and then each
 imports the other's update. Each import takes about 10 ms or about 4,300 ms, and the
 result is fixed for each pair of peer ids. In 12 random pairs, 10 of 24 imports were
-slow. The rule is not known. It is not which id is lower.
+slow. It is not which id is lower.
+
+Why (found 2026-11-21, after this probe): every import replays the inserts of both
+peers. In `CrdtRope::insert`, the branch that is replayed second scans past the other
+branch's run once per insert if its peer id is larger, which gives 10⁸ scan steps
+instead of 10⁴. Which branch is replayed second comes from the iteration order of a
+hash map in `DagCausalIter::try_new`, not from the ids themselves. A model of that
+order predicts all 42 imports of the probe's 21 pairs. A one-line fix that sorts the
+replay order, so that the larger peer is always replayed first, is on the branch
+[`fix/deterministic-replay-order`](https://github.com/exokernel/loro/tree/fix/deterministic-replay-order)
+of the fork exokernel/loro. With it, every pair is fast and the merged text does not
+change.
+
+Fixed upstream: Loro merged the commit on 2026-11-23 in loro-dev/loro#1336, which
+replaced our PR #1328 (issue #1327). #1336 also orders the nodes that become ready
+during the replay. We ran the probe again on 2026-12-26 with loro 1.21.3, which has the
+fix. All 42 imports were fast: 0.6 to 1.6 ms for 1,000 characters, and 6.4 to 10.8 ms
+for 10,000.
 
 Effect on Replicant: `same_region` cells on Loro give two or three clusters of times.
 With seeded ids, the same repetitions are slow in every contested cell, so the slow

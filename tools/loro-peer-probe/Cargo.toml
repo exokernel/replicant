@@ -11,4 +11,5 @@ publish = false
 [workspace]
 
 [dependencies]
-loro = "=1.17.1"
+#loro = "=1.17.1"
+loro = "=1.21.3"
