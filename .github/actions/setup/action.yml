@@ -1,0 +1,27 @@
+name: Set up the build
+description: >
+  The setup that the CI jobs share after checkout: protoc, just, uv with the
+  locked Python packages, and the cargo build cache.
+
+# The caller must check out the repo first: a local action is read from the
+# checkout.
+runs:
+  using: composite
+  steps:
+    - name: Install protoc
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
+    - name: Install just
+      uses: taiki-e/install-action@v2
+      with:
+        tool: just
+    # `just test-py` and gen-compose.py need the locked Python packages.
+    # `just setup` installs them into .venv, and the Justfile prefers that
+    # python3 when it exists.
+    - name: Install uv
+      uses: astral-sh/setup-uv@v10.3.3
+    - name: Install Python packages
+      shell: bash
+      run: just setup
+    - name: Cache cargo build
+      uses: Swatinem/rust-cache@v2

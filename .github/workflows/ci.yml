@@ -8,21 +8,20 @@ name: CI
 # repo dotfiles. Not skipped: analysis/ (`just test-py` tests its helpers),
 # scenarios/ (`just check-scenarios` reads it), the Justfile, scripts/, the
 # Dockerfile, deploy/, proto/, pyproject.toml, uv.lock, rust-toolchain.toml,
-# and this file.
+# .github/ (this file and the setup action).
+#
+# The list is written once, under push, and reused under pull_request with a
+# YAML alias.
 on:
   push:
     branches: [main]
-    paths-ignore:
+    paths-ignore: &paths-ignore
       - '**.md'
       - 'data/**'
       - '.gitignore'
       - '.gitattributes'
   pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'data/**'
-      - '.gitignore'
-      - '.gitattributes'
+    paths-ignore: *paths-ignore
 
 env:
   CARGO_TERM_COLOR: always
@@ -32,6 +31,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Each job checks out the repo, then runs the local setup action in
+# .github/actions/setup (protoc, just, uv with the Python packages, the cargo
+# cache).
 jobs:
   # The local gate, `just ci`. Running the recipe, not a copy of its steps,
   # keeps CI and the local gate the same. rustup reads the toolchain from
@@ -43,20 +45,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-      - name: Install protoc
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
-      - name: Install just
-        uses: taiki-e/install-action@v2
-        with:
-          tool: just
-      # `just test-py` needs the locked Python packages. `just setup` installs
-      # them into .venv, and the Justfile prefers that python3 when it exists.
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.3
-      - name: Install Python packages
-        run: just setup
-      - name: Cache cargo build
-        uses: Swatinem/rust-cache@v2
+      - name: Set up the build
+        uses: ./.github/actions/setup
       - name: Run the gate
         run: just ci
 
@@ -72,14 +62,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-      - name: Install protoc
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
-      - name: Install just
-        uses: taiki-e/install-action@v2
-        with:
-          tool: just
-      - name: Cache cargo build
-        uses: Swatinem/rust-cache@v2
+      - name: Set up the build
+        uses: ./.github/actions/setup
       - name: Download the archived traces
         run: just fetch-traces
       - name: Run each workload except b4x100 once on every library
@@ -97,20 +81,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-      - name: Install protoc
-        run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
-      - name: Install just
-        uses: taiki-e/install-action@v2
-        with:
-          tool: just
-      # gen-compose.py needs pyyaml. `just setup` installs the locked packages
-      # into .venv, and the Justfile prefers that python3 when it exists.
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.3
-      - name: Install Python packages
-        run: just setup
-      - name: Cache cargo build
-        uses: Swatinem/rust-cache@v2
+      - name: Set up the build
+        uses: ./.github/actions/setup
       # The text scenario covers more than the sync path: it also runs the
       # EnsureText bootstrap and the text-length check through the real stack.
       # The library list comes from the Justfile, so CI cannot drift from it.
